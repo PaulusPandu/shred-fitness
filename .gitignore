@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.local
+.browser-check/
+.cloudflare/
+.wrangler/
+.env
+.env.*
+!.env.example
