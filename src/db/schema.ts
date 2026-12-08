@@ -20,20 +20,34 @@ export interface Exercise {
   instructions:string | string[]; tips:string | string[]; met:number; tags?:string[]
 }
 export type Goal='build_muscle'|'lose_fat'|'athletic'|'mobility'
-export interface Profile { id:'profile'; goal?:Goal; preset:Preset | 'Custom'; gear:string[]; track:Track; minutes:15|30|45|60; single:boolean; model:string; coach:boolean; weeklyTarget?:2|3|4|5|6; voiceCue?:boolean }
-export const defaultProfile:Profile = {id:'profile',goal:'build_muscle',preset:'Bodyweight Only',gear:['body weight'],track:'Bulk',minutes:30,single:false,model:'gemma4:e4b',coach:false,weeklyTarget:4,voiceCue:true}
-export function withProfileDefaults(profile:Partial<Profile>):Profile { return {...defaultProfile,...profile,goal:profile.goal??defaultProfile.goal,weeklyTarget:profile.weeklyTarget??defaultProfile.weeklyTarget,voiceCue:profile.voiceCue??defaultProfile.voiceCue} as Profile }
-export interface WorkingSet { exerciseId:string; name:string; weight:number; reps:number; rpe:number; repMax:number; bodyweight:boolean; holdSeconds?:number }
+export type AppMode='setline'|'calispro'
+export type CalisProTrack='push'|'pull'|'squat'
+export type CalisProLevel=1|2|3|4|5
+export interface Profile { id:'profile'; goal?:Goal; preset:Preset | 'Custom'; gear:string[]; track:Track; minutes:15|30|45|60; single:boolean; model:string; coach:boolean; weeklyTarget?:2|3|4|5|6; voiceCue?:boolean; appMode?:AppMode }
+export const defaultProfile:Profile = {id:'profile',goal:'build_muscle',preset:'Bodyweight Only',gear:['body weight'],track:'Bulk',minutes:30,single:false,model:'gemma4:e4b',coach:false,weeklyTarget:4,voiceCue:true,appMode:'setline'}
+export function withProfileDefaults(profile:Partial<Profile>):Profile { return {...defaultProfile,...profile,goal:profile.goal??defaultProfile.goal,weeklyTarget:profile.weeklyTarget??defaultProfile.weeklyTarget,voiceCue:profile.voiceCue??defaultProfile.voiceCue,appMode:profile.appMode??defaultProfile.appMode} as Profile }
+export type CalisProEffort='easy'|'moderate'|'hard'|'max'
+export interface WorkingSet { exerciseId:string; name:string; weight:number; reps:number; rpe:number; repMax:number; bodyweight:boolean; holdSeconds?:number; effort?:CalisProEffort; assistance?:string }
 export interface Session { id:string; completedAt:string; track:Track; sets:WorkingSet[] }
 export interface Measurement { id:string; at:string; weight:number|null; waist:number|null }
 export type Phase = 'WARMUP'|'ACTIVE_SET'|'REST_TIMER'|'SUMMARY'
 export interface Block { exercise:Exercise; sets:number; min:number; max:number; rest:number; kind:'warmup'|'primary'|'accessory'|'cooldown'; weight:number; reps:number; holdSeconds?:number }
 export interface Draft { id:string; track:Track; blocks:Block[]; index:number; round:number; phase:Phase; gear:string[]; single:boolean; ends:number; sets:WorkingSet[] }
 export interface CustomWorkout { id:string; name:string; updatedAt:string; items:{exerciseId:string;sets:number}[] }
+export interface CalisProState { id:'calispro'; activeTrack:CalisProTrack; unlockedLevels:Record<CalisProTrack,CalisProLevel>; selectedLevels:Record<CalisProTrack,CalisProLevel>; weeklyTargetDays:2|3|4|5|6 }
+export interface CalisProSession { id:string; completedAt:string; track:CalisProTrack; level:CalisProLevel; sets:WorkingSet[] }
+export const defaultCalisProState:CalisProState={id:'calispro',activeTrack:'push',unlockedLevels:{push:1,pull:1,squat:1},selectedLevels:{push:1,pull:1,squat:1},weeklyTargetDays:3}
 export const db = new Dexie('setline') as Dexie & {
   profiles:EntityTable<Profile,'id'>; sessions:EntityTable<Session,'id'>;
-  measurements:EntityTable<Measurement,'id'>; drafts:EntityTable<Draft,'id'>; customWorkouts:EntityTable<CustomWorkout,'id'>
+  measurements:EntityTable<Measurement,'id'>; drafts:EntityTable<Draft,'id'>; customWorkouts:EntityTable<CustomWorkout,'id'>;
+  calisproStates:EntityTable<CalisProState,'id'>; calisproSessions:EntityTable<CalisProSession,'id'>
 }
 db.version(1).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id'})
 db.version(2).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id',customWorkouts:'id, updatedAt'})
+db.version(3).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id',customWorkouts:'id, updatedAt',calisproStates:'id',calisproSessions:'id, completedAt, track'})
+db.version(3).upgrade(async tx=>{
+  await tx.table('calisproStates').put(defaultCalisProState)
+  const profile=await tx.table('profiles').get('profile') as Profile|undefined
+  if(profile&&!profile.appMode)await tx.table('profiles').put({...profile,appMode:'setline'})
+})
 
