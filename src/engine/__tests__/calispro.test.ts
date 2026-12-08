@@ -27,10 +27,16 @@ describe('CalisPro movement catalog',()=>{
     for(const move of calisproCatalog){
       expect(move.id).toBeTruthy();expect(move.name).toBeTruthy();expect(move.equipment.length).toBeGreaterThan(0)
       expect(move.primaryMuscles.length).toBeGreaterThan(0);expect(move.cues.length).toBeGreaterThan(0)
-      expect(move.imageStart).toMatch(/^data\/images\/.+-start\.webp$/);expect(move.imagePeak).toMatch(/^data\/images\/.+-peak\.webp$/)
+      expect(move.imageStart).toMatch(/^data\/images\/.+\.(?:webp|svg)$/);expect(move.imagePeak).toMatch(/^data\/images\/.+\.(?:webp|svg)$/)
       expect(existsSync(`public/${move.imageStart}`)).toBe(true);expect(existsSync(`public/${move.imagePeak}`)).toBe(true)
       expect(move.poseA.head).toHaveLength(2);expect(move.poseB.hand).toHaveLength(2)
       expect(Boolean(move.reps)||Boolean(move.holdSeconds)).toBe(true)
+    }
+    for(const id of ['one-arm-negative','one-arm-push-up'] as const){
+      const move=calisproMovesById.get(id)!
+      expect(move.imageStatic).toBe(true)
+      expect(move.imageStart).toContain('open-exercise-art-')
+      expect(move.imagePeak).toBe(move.imageStart)
     }
   })
 })

@@ -16,6 +16,7 @@ export interface PoseCoordinates {
 interface CalisProMovementCore {
   id:CalisProMoveId; name:string; track:CalisProTrack; level:1|2|3|4|5
   imageStart:string; imagePeak:string
+  imageStatic?:boolean
   equipment:readonly CalisProEquipment[]; difficulty:CalisProDifficulty
   regressionId:CalisProMoveId|null; progressionId:CalisProMoveId|null
   primaryMuscles:readonly string[]; secondaryMuscles:readonly string[]
@@ -89,9 +90,17 @@ const repDbIllustrations:Record<CalisProMoveId,string>={
   'bulgarian-split-squat':'bulgarian-split-squat','close-squat':'bodyweight-squat','shrimp-squat-negative':'shrimp-squat',
   'assisted-pistol-squat':'pistol-squat','elevated-pistol-squat':'pistol-squat','pistol-squat':'pistol-squat'
 }
+// RepDB has no one-arm push-up poses. Open Exercise Art has licensed, exact
+// movement drawings for these two variations; keep them as still poses instead
+// of cycling an Archer Push-Up animation that teaches the wrong technique.
+const openExerciseArt:Partial<Record<CalisProMoveId,string>>={
+  'one-arm-negative':'data/images/open-exercise-art-one-arm-negative-push-up.svg',
+  'one-arm-push-up':'data/images/open-exercise-art-one-arm-push-up.svg',
+}
 const imagePath=(id:string,frame:'start'|'peak')=>`data/images/${id}-${frame}.webp`
 export const calisproCatalog:readonly CalisProMovement[]=definitions.map(({a,b,...move})=>{
+  const licensedStill=openExerciseArt[move.id]
   const illustration=repDbIllustrations[move.id]
-  return {...move,...links.get(move.id)!,poseA:a,poseB:b,imageStart:imagePath(illustration,'start'),imagePeak:imagePath(illustration,'peak')}
+  return {...move,...links.get(move.id)!,poseA:a,poseB:b,imageStart:licensedStill??imagePath(illustration,'start'),imagePeak:licensedStill??imagePath(illustration,'peak'),...(licensedStill?{imageStatic:true}:{})}
 })
 export const calisproMovesById:ReadonlyMap<CalisProMoveId,CalisProMovement>=new Map(calisproCatalog.map(move=>[move.id,move]))

@@ -32,7 +32,7 @@ export function YellowDudeSVG({movement,compact=false,controls=true}:Props){
  },[])
  useEffect(()=>setImageError(false),[movement])
  useEffect(()=>{
-  if(!movement.imageStart||!movement.imagePeak||!playing||reduced){setPeak(false);return}
+   if(movement.imageStatic||!movement.imageStart||!movement.imagePeak||!playing||reduced){setPeak(false);return}
   const timer=window.setInterval(()=>setPeak(value=>!value),1200/speed)
   return()=>window.clearInterval(timer)
  },[movement,playing,reduced,speed])
@@ -52,10 +52,11 @@ export function YellowDudeSVG({movement,compact=false,controls=true}:Props){
  },[movement,playing,reduced,speed])
  if(movement.imageStart&&movement.imagePeak&&!imageError)return <div className={`yellow-demo${compact?' compact':''}`}>
   <div className={`frames calispro-frames${compact?' compact':''}`}>
-   {[false,true].map(isPeak=><img key={String(isPeak)} className={peak===isPeak?'visible':''} src={`${import.meta.env.BASE_URL}${isPeak?movement.imagePeak:movement.imageStart}`} alt={`${movement.name} ${isPeak?'peak':'start'} position`} aria-hidden={peak!==isPeak} onError={()=>setImageError(true)}/>) }
-   <span className="pose-badge">{peak?'PEAK':'START'}</span>
+    {(movement.imageStatic?[false]:[false,true]).map(isPeak=><img key={String(isPeak)} className={peak===isPeak?'visible':''} src={`${import.meta.env.BASE_URL}${isPeak?movement.imagePeak:movement.imageStart}`} alt={`${movement.name} ${movement.imageStatic?'pose':isPeak?'peak':'start'} position`} aria-hidden={!movement.imageStatic&&peak!==isPeak} onError={()=>setImageError(true)}/>) }
+    <span className="pose-badge">{movement.imageStatic?'POSE':peak?'PEAK':'START'}</span>
   </div>
-  {controls&&<div className="dude-controls calispro-frame-controls">
+   {movement.imageStatic&&<small className="pose-source-note">Exact movement pose · still illustration</small>}
+   {controls&&!movement.imageStatic&&<div className="dude-controls calispro-frame-controls">
    <button type="button" className="dude-control calispro-frame-control" onClick={()=>setPlaying(value=>!value)} aria-pressed={playing}>{playing&&!reduced?'Pause':'Play'}</button>
    <div role="group" aria-label="Animation speed">{([1,.5] as const).map(value=><button type="button" key={value} className={`dude-speed${speed===value?' active':''}`} onClick={()=>setSpeed(value)} aria-pressed={speed===value}>{value}x</button>)}</div>
    {reduced&&<small>Reduced motion enabled</small>}

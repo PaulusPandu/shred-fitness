@@ -13,7 +13,7 @@ export default defineConfig({
       globPatterns: ['**/*.{js,css,html,png,svg}', 'data/exercises.json'],
       globIgnores: ['data/images/**'],
       maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-      runtimeCaching: [{urlPattern: ({url}) => url.origin === self.location.origin && /\/data\/images\/[^/]+\.webp$/i.test(url.pathname), handler:'CacheFirst', options:{cacheName:'exercise-poses',cacheableResponse:{statuses:[200]},expiration:{maxEntries:1500,maxAgeSeconds:31536000}}}]
+      runtimeCaching: [{urlPattern: ({url}) => url.origin === self.location.origin && /\/data\/images\/[^/]+\.(?:webp|svg)$/i.test(url.pathname), handler:'CacheFirst', options:{cacheName:'exercise-poses',cacheableResponse:{statuses:[200]},expiration:{maxEntries:1500,maxAgeSeconds:31536000}}}]
     }
   })]
 })

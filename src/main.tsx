@@ -144,7 +144,7 @@ function App(){
  <section className="card"><h2>Ollama</h2><label className="check"><input type="checkbox" checked={p.coach} onChange={e=>void saveProfile({coach:e.target.checked})}/>Enable local Coach tab</label>
  <form onSubmit={e=>{e.preventDefault();const model=String(new FormData(e.currentTarget).get('model')).trim();if(model)void saveProfile({model})}}>
  <label>Model<input name="model" key={p.model} required defaultValue={p.model}/></label><button className="quiet">Save model</button></form></section>
- <footer><a href="https://repdb.co">Exercise data by RepDB (repdb.co)</a></footer></>}
+ <footer><a href="https://repdb.co">Exercise data by RepDB (repdb.co)</a><br/>One-arm push-up poses by <a href="https://github.com/AlexMollard/Open-Exercise-Art">Alex Mollard / Open Exercise Art</a>, licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · <a href={`${import.meta.env.BASE_URL}data/images/CALISPRO-ARTWORK-CREDITS.md`}>asset notes</a></footer></>}
  {tab==='Coach'&&p.coach&&<Coach profile={p} plannedExercises={plan.map(block=>block.exercise)}/>}
  </>}</main>
  <nav aria-label="Main navigation">{tabs.filter(t=>t!=='Coach'||p.coach||p.appMode==='calispro').map(t=><button key={t} aria-current={t===tab?'page':undefined} onClick={()=>{setStatus('');setTab(t)}}><span aria-hidden="true">{icons[tabs.indexOf(t)]}</span>{t}</button>)}</nav></div>
