@@ -34,9 +34,9 @@ export type Phase = 'WARMUP'|'ACTIVE_SET'|'REST_TIMER'|'SUMMARY'
 export interface Block { exercise:Exercise; sets:number; min:number; max:number; rest:number; kind:'warmup'|'primary'|'accessory'|'cooldown'; weight:number; reps:number; holdSeconds?:number }
 export interface Draft { id:string; track:Track; blocks:Block[]; index:number; round:number; phase:Phase; gear:string[]; single:boolean; ends:number; sets:WorkingSet[] }
 export interface CustomWorkout { id:string; name:string; updatedAt:string; items:{exerciseId:string;sets:number}[] }
-export interface CalisProState { id:'calispro'; activeTrack:CalisProTrack; unlockedLevels:Record<CalisProTrack,CalisProLevel>; selectedLevels:Record<CalisProTrack,CalisProLevel>; weeklyTargetDays:2|3|4|5|6 }
+export interface CalisProState { id:'calispro'; activeTrack:CalisProTrack; unlockedLevels:Record<CalisProTrack,CalisProLevel>; selectedLevels:Record<CalisProTrack,CalisProLevel>; weeklyTargetDays:2|3|4|5|6; equipment?:string[]; handsFree?:boolean; sound?:boolean; voiceCue?:boolean }
 export interface CalisProSession { id:string; completedAt:string; track:CalisProTrack; level:CalisProLevel; sets:WorkingSet[] }
-export const defaultCalisProState:CalisProState={id:'calispro',activeTrack:'push',unlockedLevels:{push:1,pull:1,squat:1},selectedLevels:{push:1,pull:1,squat:1},weeklyTargetDays:3}
+export const defaultCalisProState:CalisProState={id:'calispro',activeTrack:'push',unlockedLevels:{push:1,pull:1,squat:1},selectedLevels:{push:1,pull:1,squat:1},weeklyTargetDays:3,equipment:['wall','floor'],handsFree:false,sound:true,voiceCue:true}
 export const db = new Dexie('setline') as Dexie & {
   profiles:EntityTable<Profile,'id'>; sessions:EntityTable<Session,'id'>;
   measurements:EntityTable<Measurement,'id'>; drafts:EntityTable<Draft,'id'>; customWorkouts:EntityTable<CustomWorkout,'id'>;
@@ -49,5 +49,10 @@ db.version(3).upgrade(async tx=>{
   await tx.table('calisproStates').put(defaultCalisProState)
   const profile=await tx.table('profiles').get('profile') as Profile|undefined
   if(profile&&!profile.appMode)await tx.table('profiles').put({...profile,appMode:'setline'})
+})
+db.version(4).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id',customWorkouts:'id, updatedAt',calisproStates:'id',calisproSessions:'id, completedAt, track'})
+db.version(4).upgrade(async tx=>{
+  const state=await tx.table('calisproStates').get('calispro') as CalisProState|undefined
+  await tx.table('calisproStates').put({...defaultCalisProState,...state})
 })
 

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {registerSW} from 'virtual:pwa-register'
-import {db,defaultProfile,withProfileDefaults,presets,tracks,type Goal,type Profile,type Preset,type Track,type Exercise,type Session,type Draft,type Measurement,type CustomWorkout,type Block} from './db/schema'
+import {db,defaultProfile,defaultCalisProState,withProfileDefaults,presets,tracks,type Goal,type Profile,type Preset,type Track,type Exercise,type Session,type Draft,type Measurement,type CustomWorkout,type Block,type CalisProState,type CalisProSession} from './db/schema'
 import {exportBackup,importBackup} from './db/backup'
 import {bodyweight,executionOrder,generate,gearFor,isHold,sessionFocusLabel,weeklySummary} from './engine/generator'
 import {targetFor} from './engine/overload'
@@ -9,6 +9,7 @@ import {WorkoutPlayer} from './components/WorkoutPlayer'
 import {Progress} from './components/Progress'
 import {Coach} from './components/Coach'
 import {CustomWorkoutBuilder} from './components/CustomWorkoutBuilder'
+import {CalisProExperience} from './components/CalisPro'
 import './style.css'
 
 const tabs=['Train','Programs','Progress','Profile','Coach'] as const
@@ -37,12 +38,15 @@ function WeeklyConsistency({history,target,onTarget}:{history:Session[];target:n
 function App(){
  const [tab,setTab]=useState<Tab>('Train'),[p,setP]=useState(defaultProfile),[catalog,setCatalog]=useState<Exercise[]>([])
  const [history,setHistory]=useState<Session[]>([]),[measurements,setMeasurements]=useState<Measurement[]>([]),[customWorkouts,setCustomWorkouts]=useState<CustomWorkout[]>([])
+ const [calisState,setCalisState]=useState<CalisProState>(defaultCalisProState),[calisHistory,setCalisHistory]=useState<CalisProSession[]>([])
  const [draft,setDraft]=useState<Draft>(),[seed,setSeed]=useState(0),[ready,setReady]=useState(false),[status,setStatus]=useState('')
  const [installPrompt,setInstallPrompt]=useState<InstallPromptEvent|null>(null),[installed,setInstalled]=useState(false)
  const fail=(err:unknown)=>setStatus(err instanceof Error?err.message:String(err))
  async function reload(){
-  const [profile,sessions,measures,routines]=await Promise.all([db.profiles.get('profile'),db.sessions.orderBy('completedAt').reverse().toArray(),db.measurements.orderBy('at').reverse().toArray(),db.customWorkouts.orderBy('updatedAt').reverse().toArray()])
-  setP(profile?withProfileDefaults(profile):defaultProfile);setHistory(sessions);setMeasurements(measures);setCustomWorkouts(routines)
+  const [profile,sessions,measures,routines,cState,cSessions]=await Promise.all([db.profiles.get('profile'),db.sessions.orderBy('completedAt').reverse().toArray(),db.measurements.orderBy('at').reverse().toArray(),db.customWorkouts.orderBy('updatedAt').reverse().toArray(),db.calisproStates.get('calispro'),db.calisproSessions.orderBy('completedAt').reverse().toArray()])
+  const normalized=withProfileDefaults(profile??defaultProfile),calispro=cState??defaultCalisProState
+  if(!cState)await db.calisproStates.put(defaultCalisProState)
+  setP(normalized);setHistory(sessions);setMeasurements(measures);setCustomWorkouts(routines);setCalisState(calispro);setCalisHistory(cSessions)
  }
  async function loadCatalog(){
   try{
@@ -67,6 +71,11 @@ function App(){
   const next={...p,...patch}
   setP(next)
   try{await db.profiles.put(next)}catch(e){fail(e)}
+ }
+ async function saveCalisState(next:CalisProState){setCalisState(next);try{await db.calisproStates.put(next)}catch(e){fail(e)}}
+ async function finishCalisSession(session:CalisProSession,next:CalisProState){
+  await db.transaction('rw',[db.calisproSessions,db.calisproStates],async()=>{await db.calisproSessions.put(session);await db.calisproStates.put(next)})
+  setCalisState(next);await reload()
  }
  async function change(next:Draft){setDraft(next);try{await db.drafts.put(next)}catch(e){fail(e)}}
  async function finish(){
@@ -97,9 +106,11 @@ function App(){
  const chooseGoal=(goal:Goal)=>{const option=goalOptions.find(item=>item.id===goal)!;void saveProfile({goal,track:option.track})}
  async function installApp(){if(!installPrompt)return;await installPrompt.prompt();const result=await installPrompt.userChoice;if(result.outcome==='accepted')setInstallPrompt(null)}
  const titles={Train:'Train',Programs:'Training tracks',Progress:'Progress',Profile:'Your profile',Coach:'Coach'}
- return <div className="shell"><header><div className="wordmark"><span>◩</span> SETLINE</div><div className="header-actions"><small>{catalog.length?catalog.length+' exercises':'Local training'}</small>{installPrompt&&!installed&&<button className="install-button" onClick={()=>void installApp()}>Install Setline App</button>}</div></header>
+ return <div className={`shell${p.appMode==='calispro'?' calispro-theme':''}`}><header><div className="wordmark"><span>◩</span> {p.appMode==='calispro'?'CALISPRO':'SETLINE'}</div><div className="header-actions"><button className="mode-badge" aria-label={`Switch to ${p.appMode==='calispro'?'Setline':'CalisPro'}`} onClick={()=>void saveProfile({appMode:p.appMode==='calispro'?'setline':'calispro'})}>{p.appMode==='calispro'?'CALISPRO':'SETLINE'} <span aria-hidden="true">⇄</span></button>{p.appMode==='setline'&&<small>{catalog.length?catalog.length+' exercises':'Local training'}</small>}{p.appMode==='setline'&&installPrompt&&!installed&&<button className="install-button" onClick={()=>void installApp()}>Install Setline App</button>}</div></header>
  <main><h1>{titles[tab]}</h1>{status&&<div className="notice row" role="status"><span>{status}</span><button className="quiet" onClick={()=>setStatus('')}>Dismiss</button></div>}
- {!ready?<p>Opening local storage…</p>:<>
+ {!ready?<p>Opening local storage…</p>:p.appMode==='calispro'?<>
+ {tab==='Coach'?(p.coach?<Coach profile={p} plannedExercises={[]}/>:<section className="card"><p className="eyebrow">Optional local coach</p><h2>Coach is turned off</h2><p>Enable the local Ollama coach from Setline Profile settings to use this tab.</p><button className="quiet" onClick={()=>void saveProfile({appMode:'setline',coach:true})}>Enable Coach in Setline</button></section>):<CalisProExperience tab={tab as Exclude<Tab,'Coach'>} profile={p} state={calisState} sessions={calisHistory} onState={state=>void saveCalisState(state)} onMode={appMode=>void saveProfile({appMode})} onFinish={finishCalisSession} onRefresh={reload} fail={fail} notice={setStatus}/>}
+ </>:<>
  {tab==='Train'&&(draft?<WorkoutPlayer key={draft.index+'-'+draft.round+'-'+draft.blocks[draft.index].exercise.id}
   draft={draft} catalog={catalog} history={history} voiceCue={p.voiceCue??true} onVoiceCueChange={voiceCue=>void saveProfile({voiceCue})} change={change} finish={finish} discard={discard}/>:<>
  <section className="hero"><span className="eyebrow">Today’s workout · Ready when you are</span><h2>{p.track}</h2><p>A focused {p.minutes}-minute session built around your equipment and ready to move with you.</p><small className="hero-setup">{sessionFocusLabel(plan)} · {p.preset} · {p.single?'single station':'flexible setup'}</small>
@@ -114,6 +125,7 @@ function App(){
  <CustomWorkoutBuilder catalog={catalog} gear={p.gear} workouts={customWorkouts} onWorkouts={setCustomWorkouts} onLaunch={launchCustom}/></>}
  {tab==='Progress'&&<Progress history={history} measurements={measurements} reload={reload} fail={fail}/>}
  {tab==='Profile'&&<>
+ <section className="card mode-card"><p className="eyebrow">Training mode</p><h2>Choose your experience</h2><div className="mode-switch"><button className="selected" aria-pressed="true">Setline · Adaptive gym</button><button onClick={()=>void saveProfile({appMode:'calispro'})}>CalisPro · Bodyweight skill</button></div></section>
  <WeeklyConsistency history={history} target={p.weeklyTarget??4} onTarget={weeklyTarget=>void saveProfile({weeklyTarget})}/>
  <section className="card"><h2>Training setup</h2><GoalPicker goal={p.goal??'build_muscle'} onChange={goal=>{const option=goalOptions.find(item=>item.id===goal)!;void saveProfile({goal,track:option.track})}}/><label>Equipment preset<select value={p.preset} onChange={e=>{
  const preset=e.target.value as Profile['preset'];void saveProfile({preset,gear:preset==='Custom'?p.gear:[...presets[preset as Preset]]})
@@ -135,7 +147,7 @@ function App(){
  <footer><a href="https://repdb.co">Exercise data by RepDB (repdb.co)</a></footer></>}
  {tab==='Coach'&&p.coach&&<Coach profile={p} plannedExercises={plan.map(block=>block.exercise)}/>}
  </>}</main>
- <nav aria-label="Main navigation">{tabs.filter(t=>t!=='Coach'||p.coach).map(t=><button key={t} aria-current={t===tab?'page':undefined} onClick={()=>{setStatus('');setTab(t)}}><span aria-hidden="true">{icons[tabs.indexOf(t)]}</span>{t}</button>)}</nav></div>
+ <nav aria-label="Main navigation">{tabs.filter(t=>t!=='Coach'||p.coach||p.appMode==='calispro').map(t=><button key={t} aria-current={t===tab?'page':undefined} onClick={()=>{setStatus('');setTab(t)}}><span aria-hidden="true">{icons[tabs.indexOf(t)]}</span>{t}</button>)}</nav></div>
 }
 registerSW({immediate:true})
 createRoot(document.getElementById('root')!).render(<App/>)

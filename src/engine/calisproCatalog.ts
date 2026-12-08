@@ -26,16 +26,18 @@ type RawMovement=Omit<CalisProMovementCore,'regressionId'|'progressionId'|'poseA
   ({reps:readonly [min:number,max:number];holdSeconds?:never}|{holdSeconds:number;reps?:never})
 
 const pose=(prop:CalisProEquipment,head:PosePoint,shoulder:PosePoint,elbow:PosePoint,hand:PosePoint,hip:PosePoint,knee:PosePoint,foot:PosePoint):PoseCoordinates=>({prop,head,shoulder,elbow,hand,hip,knee,foot})
-const pushA=pose('none',[50,12],[50,28],[36,38],[24,45],[50,52],[42,72],[38,94])
-const pushB=pose('none',[50,12],[50,28],[42,38],[38,48],[50,52],[42,72],[38,94])
-const pullA=pose('pull-up bar',[50,22],[50,38],[34,42],[24,18],[50,58],[43,76],[40,94])
-const pullB=pose('pull-up bar',[50,22],[50,38],[42,28],[42,10],[50,58],[43,76],[40,94])
+const pushA=pose('none',[73,34],[61,39],[50,48],[36,49],[44,43],[29,48],[15,49])
+const pushB=pose('none',[73,34],[61,39],[56,43],[43,45],[44,43],[29,48],[15,49])
+const wallPushA=pose('wall',[50,14],[50,29],[37,40],[25,46],[50,52],[44,71],[41,94])
+const wallPushB=pose('wall',[50,14],[50,29],[43,37],[33,42],[50,52],[44,71],[41,94])
+const pullA=pose('pull-up bar',[50,23],[50,39],[35,28],[30,10],[50,57],[47,76],[46,95])
+const pullB=pose('pull-up bar',[50,15],[50,31],[41,20],[35,10],[50,57],[47,76],[46,95])
 const squatA=pose('none',[50,12],[50,28],[35,42],[25,55],[50,52],[40,72],[36,94])
 const squatB=pose('none',[50,14],[50,31],[34,43],[25,55],[50,59],[37,78],[34,94])
 
 const definitions=[
   // Push: the ladder moves from an easy wall angle toward unilateral strength.
-  {id:'wall-push-up',name:'Wall Push-Ups',track:'push',level:1,equipment:['wall'],difficulty:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','front deltoids'],sets:3,reps:[8,12],tempo:'3-1-2',restSeconds:45,cues:['Keep a straight line from head to heel.','Bring your chest toward the wall.'],a:pushA,b:pose('wall',[50,12],[50,28],[40,38],[34,45],[50,52],[42,72],[38,94])},
+  {id:'wall-push-up',name:'Wall Push-Ups',track:'push',level:1,equipment:['wall'],difficulty:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','front deltoids'],sets:3,reps:[8,12],tempo:'3-1-2',restSeconds:45,cues:['Keep a straight line from head to heel.','Bring your chest toward the wall.'],a:wallPushA,b:wallPushB},
   {id:'incline-push-up',name:'Incline Push-Ups',track:'push',level:1,equipment:['bench','table'],difficulty:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','front deltoids'],sets:3,reps:[8,12],tempo:'3-1-2',restSeconds:60,cues:['Brace before each rep.','Lower your chest to the support.'],a:pushA,b:pushB},
   {id:'knee-push-up',name:'Knee Push-Ups',track:'push',level:2,equipment:['none'],difficulty:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','front deltoids'],sets:3,reps:[8,12],tempo:'3-1-1',restSeconds:60,cues:['Keep hips and shoulders aligned.','Touch down softly with control.'],a:pushA,b:pushB},
   {id:'standard-push-up',name:'Standard Push-Ups',track:'push',level:2,equipment:['none'],difficulty:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','core'],sets:4,reps:[8,15],tempo:'3-1-1',restSeconds:75,cues:['Hands just outside shoulder width.','Keep your ribs tucked.'],a:pushA,b:pushB},

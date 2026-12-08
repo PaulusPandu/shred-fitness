@@ -12,8 +12,11 @@ const customWorkout=(v:unknown):v is CustomWorkout=>object(v)&&str(v.id)&&str(v.
 const calisproState=(v:unknown):v is CalisProState=>{
  if(!object(v)||v.id!=='calispro'||!calisproTracks.includes(v.activeTrack as CalisProTrack)||!object(v.selectedLevels)||!object(v.unlockedLevels)||!Number.isInteger(v.weeklyTargetDays)||Number(v.weeklyTargetDays)<2||Number(v.weeklyTargetDays)>6)return false
  const selected=v.selectedLevels,unlocked=v.unlockedLevels
- return calisproTracks.every(t=>level(selected[t])&&level(unlocked[t])&&Number(selected[t])<=Number(unlocked[t]))
+ return calisproTracks.every(t=>level(selected[t])&&level(unlocked[t])&&Number(selected[t])<=Number(unlocked[t]))&&
+  (v.equipment===undefined||Array.isArray(v.equipment)&&v.equipment.every(str))&&(v.handsFree===undefined||typeof v.handsFree==='boolean')&&
+  (v.sound===undefined||typeof v.sound==='boolean')&&(v.voiceCue===undefined||typeof v.voiceCue==='boolean')
 }
+const normalizeCalisProState=(value:CalisProState):CalisProState=>({...defaultCalisProState,...value})
 const workingSet=(v:unknown)=>object(v)&&str(v.exerciseId)&&str(v.name)&&num(v.weight)&&num(v.reps,1)&&num(v.repMax,1)&&num(v.rpe,0)&&Number(v.rpe)<=10&&typeof v.bodyweight==='boolean'&&
  (v.holdSeconds===undefined||num(v.holdSeconds,1))&&(v.effort===undefined||['easy','moderate','hard','max'].includes(String(v.effort)))&&(v.assistance===undefined||typeof v.assistance==='string')
 const calisproSession=(v:unknown):v is CalisProSession=>object(v)&&str(v.id)&&date(v.completedAt)&&calisproTracks.includes(v.track as CalisProTrack)&&level(v.level)&&Array.isArray(v.sets)&&v.sets.every(workingSet)
@@ -40,7 +43,7 @@ export async function importBackup(file:Pick<File,'text'>){
  if(d.calisproSessions!==undefined&&(!Array.isArray(d.calisproSessions)||!d.calisproSessions.every(calisproSession)))throw Error('Invalid CalisPro workout history.')
  await db.transaction('rw',[db.profiles,db.sessions,db.measurements,db.customWorkouts,db.calisproStates,db.calisproSessions],async()=>{
   if(p)await db.profiles.put(withProfileDefaults(p as unknown as Partial<Profile>))
-  if(Array.isArray(d.calisproStates)&&d.calisproStates.length)await db.calisproStates.bulkPut(d.calisproStates as CalisProState[])
+  if(Array.isArray(d.calisproStates)&&d.calisproStates.length)await db.calisproStates.bulkPut((d.calisproStates as CalisProState[]).map(normalizeCalisProState))
   else if(d.version===1)await db.calisproStates.put(await db.calisproStates.get('calispro')??defaultCalisProState)
   await db.sessions.bulkPut(d.sessions as Session[])
   await db.measurements.bulkPut(d.measurements as Measurement[])

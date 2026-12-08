@@ -13,9 +13,13 @@ const labels:Record<string,string>={
  hip_flexors:'Hip flexors',quadriceps:'Quads',adductors:'Inner thighs',abductors:'Outer hips',tibialis_anterior:'Shins',
  trapezius:'Traps',rhomboids:'Upper back',latissimus_dorsi:'Lats',infraspinatus_teres_minor:'Rotator cuff',
  supraspinatus:'Rotator cuff',erector_spinae:'Spinal erectors',quadratus_lumborum:'Lower back',
- gluteus_maximus:'Glutes',gluteus_medius:'Side glutes',hamstrings:'Hamstrings',gastrocnemius:'Calves',soleus:'Deep calves','full body':'Full body'
+ gluteus_maximus:'Glutes',gluteus_medius:'Side glutes',hamstrings:'Hamstrings',gastrocnemius:'Calves',soleus:'Deep calves','full body':'Full body',
+ chest:'Chest',triceps:'Triceps',biceps:'Biceps',core:'Core',grip:'Grip',shoulders:'Shoulders',
+ 'front deltoids':'Front shoulders','upper back':'Upper back','lower traps':'Lower traps',lats:'Lats',glutes:'Glutes'
 }
 export function formatMuscleName(id:string){return labels[id]??id.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase())}
+const aliases:Record<string,string>={chest:'pectoralis_major','upper chest':'pectoralis_major',triceps:'triceps_brachii',biceps:'biceps_brachii',core:'rectus_abdominis','front deltoids':'anterior_deltoid','upper back':'rhomboids','lower traps':'trapezius',lats:'latissimus_dorsi',glutes:'gluteus_maximus',grip:'forearms',shoulders:'anterior_deltoid'}
+const canonical=(name:string)=>aliases[name.toLowerCase()]??name.toLowerCase()
 type View='front'|'back'|'both'
 type MuscleId=typeof repdbMuscleIds[number]
 const tiles:Partial<Record<MuscleId,{view:View;paths:string[];frontPaths?:string[];backPaths?:string[]}>>={
@@ -54,14 +58,15 @@ const tiles:Partial<Record<MuscleId,{view:View;paths:string[];frontPaths?:string
 }
 const baseFigure='M-7 31 L-7 39 C-16 37 -25 39 -31 45 C-36 51 -39 64 -45 79 L-49 91 C-50 96 -48 101 -45 104 L-42 103 L-41 98 L-37 88 L-31 73 L-26 83 C-26 90 -25 97 -24 102 C-23 108 -21 112 -19 115 L-17 120 L-19 144 C-19 150 -18 154 -16 159 L-16 197 C-16 202 -18 206 -21 210 L-25 215 C-27 218 -24 221 -20 221 L-8 221 C-5 218 -8 214 -9 211 L-10 199 L-7 168 L-6 158 L-3 147 L-2 121 L0 119 L2 121 L3 147 L6 158 L7 168 L10 199 L9 211 C8 214 5 218 8 221 L20 221 C24 221 27 218 25 215 L21 210 C18 206 16 202 16 197 L16 159 C18 154 19 150 19 144 L17 120 L19 115 C21 112 23 108 24 102 C25 97 26 90 26 83 L31 73 L37 88 L41 98 L42 103 L45 104 C48 101 50 96 49 91 L45 79 C39 64 36 51 31 45 C25 39 16 37 7 39 L7 31Z'
 const headFigure='M-7 9 C-11 10 -13 14 -13 20 L-13 27 C-13 31 -10 35 -7 37 L-6 41 L6 41 L7 37 C10 35 13 31 13 27 L13 20 C13 14 11 10 7 9 C3 6 -3 6 -7 9Z M-13 20 C-17 18 -17 25 -12 27 M13 20 C17 18 17 25 12 27'
-type Props={exercise:Exercise}
-export function MuscleMap({exercise}:Props){
+type Props={exercise?:Exercise;primaryMuscles?:readonly string[];secondaryMuscles?:readonly string[];onMuscleSelect?:(muscle:string|null)=>void}
+export function MuscleMap({exercise,primaryMuscles,secondaryMuscles,onMuscleSelect}:Props){
  const [selected,setSelected]=useState<string|null>(null)
- const primary=new Set(exercise.primary_muscles.map(m=>m.toLowerCase()))
- const secondary=new Set(exercise.secondary_muscles.map(m=>m.toLowerCase()))
+ const primaryNames=exercise?.primary_muscles??primaryMuscles??[],secondaryNames=exercise?.secondary_muscles??secondaryMuscles??[]
+ const primary=new Set(primaryNames.map(canonical))
+ const secondary=new Set(secondaryNames.map(canonical))
  const active=new Set([...primary,...secondary])
  const bodywide=active.has('full body')
- function select(id:string){setSelected(current=>current===id?null:id)}
+ function select(id:string){const next=selected===id?null:id;setSelected(next);onMuscleSelect?.(next)}
  function onRegionKey(event:KeyboardEvent<SVGPathElement>,id:string){if(event.key==='Enter'||event.key===' '){event.preventDefault();select(id)}}
  const levelOf=(id:string)=>primary.has(id)?'primary':secondary.has(id)?'secondary':''
  const colorOf=(id:string)=>levelOf(id)==='primary'?'#ef4444':levelOf(id)==='secondary'?'#f59e0b':'#646b75'

@@ -93,14 +93,15 @@ describe('CalisPro calendar and backup storage',()=>{
     const v1={version:1,profile:legacyProfile,sessions:[],measurements:[]}
     await importBackup(fakeFile(v1))
     expect(await db.profiles.get('profile')).toMatchObject({appMode:'setline'})
-    expect(await db.calisproStates.get('calispro')).toBeTruthy()
+    expect(await db.calisproStates.get('calispro')).toMatchObject({equipment:['wall','floor'],handsFree:false,sound:true,voiceCue:true})
 
-    const state={...defaultCalisProState,activeTrack:'squat' as const,weeklyTargetDays:5 as const,selectedLevels:{...defaultCalisProState.selectedLevels,squat:2 as const},unlockedLevels:{...defaultCalisProState.unlockedLevels,squat:3 as const}}
+    const currentState={...defaultCalisProState,activeTrack:'squat' as const,weeklyTargetDays:5 as const,selectedLevels:{...defaultCalisProState.selectedLevels,squat:2 as const},unlockedLevels:{...defaultCalisProState.unlockedLevels,squat:3 as const}}
+    const state={...currentState} as Record<string,unknown>;delete state.equipment;delete state.handsFree;delete state.sound;delete state.voiceCue
     const a=session('cal-session-a',new Date(2026,11,8).toISOString(),'squat')
     const b=session('cal-session-b',new Date(2026,11,9).toISOString(),'pull')
     await db.calisproSessions.put(b)
     await importBackup(fakeFile({version:2,profile:{...defaultProfile,appMode:'calispro'},sessions:[],measurements:[],calisproStates:[state],calisproSessions:[a]}))
-    expect(await db.calisproStates.get('calispro')).toEqual(state)
+    expect(await db.calisproStates.get('calispro')).toMatchObject({...currentState,equipment:['wall','floor'],handsFree:false,sound:true,voiceCue:true})
     expect((await db.calisproSessions.toArray()).map(item=>item.id).sort()).toEqual(['cal-session-a','cal-session-b'])
     expect((await db.profiles.get('profile'))?.appMode).toBe('calispro')
   })
@@ -121,6 +122,6 @@ describe('CalisPro calendar and backup storage',()=>{
     expect(await db.sessions.get('old-setline-session')).toEqual(legacySession)
     expect(await db.measurements.get('old-measurement')).toEqual(legacyMeasurement)
     expect(await db.customWorkouts.get('old-routine')).toEqual(legacyWorkout)
-    expect(await db.calisproStates.get('calispro')).toBeTruthy()
+    expect(await db.calisproStates.get('calispro')).toMatchObject({equipment:['wall','floor'],handsFree:false,sound:true,voiceCue:true})
   })
 })
