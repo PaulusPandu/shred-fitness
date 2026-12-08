@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { existsSync } from 'node:fs'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it } from 'vitest'
 import { db, defaultCalisProState, defaultProfile, type CalisProSession, type WorkingSet } from '../../db/schema'
@@ -26,6 +27,8 @@ describe('CalisPro movement catalog',()=>{
     for(const move of calisproCatalog){
       expect(move.id).toBeTruthy();expect(move.name).toBeTruthy();expect(move.equipment.length).toBeGreaterThan(0)
       expect(move.primaryMuscles.length).toBeGreaterThan(0);expect(move.cues.length).toBeGreaterThan(0)
+      expect(move.imageStart).toMatch(/^data\/images\/.+-start\.webp$/);expect(move.imagePeak).toMatch(/^data\/images\/.+-peak\.webp$/)
+      expect(existsSync(`public/${move.imageStart}`)).toBe(true);expect(existsSync(`public/${move.imagePeak}`)).toBe(true)
       expect(move.poseA.head).toHaveLength(2);expect(move.poseB.hand).toHaveLength(2)
       expect(Boolean(move.reps)||Boolean(move.holdSeconds)).toBe(true)
     }

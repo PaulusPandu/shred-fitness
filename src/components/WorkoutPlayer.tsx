@@ -21,14 +21,14 @@ function finishChime(){
 }
 const picture=(peak:boolean)=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 150"><rect width="320" height="150" fill="#101722"/><circle cx="160" cy="39" r="12" fill="none" stroke="#60a5fa" stroke-width="5"/><path d="M160 55v35m0 0-22 32m22-32 22 32M160 64 '+(peak?'l-36-16m36 16 36-16':'l-23 27m23-27 23 27')+'" fill="none" stroke="#60a5fa" stroke-width="5" stroke-linecap="round"/></svg>')
 function Pose({exercise}:{exercise:Exercise}){
- const [play,setPlay]=useState(true),[peak,setPeak]=useState(false),[missing,setMissing]=useState<boolean[]>([])
- useEffect(()=>{if(!play)return;const timer=setInterval(()=>setPeak(v=>!v),1200);return()=>clearInterval(timer)},[play])
+ const [play,setPlay]=useState(true),[peak,setPeak]=useState(false),[speed,setSpeed]=useState<0.5|1>(1),[missing,setMissing]=useState<boolean[]>([])
+ useEffect(()=>{if(!play)return;const timer=setInterval(()=>setPeak(v=>!v),1200/speed);return()=>clearInterval(timer)},[play,speed])
  return <><div className="frames">{[false,true].map((frame,i)=><img key={i} className={frame===peak?'visible':''}
  src={missing[i]?picture(frame):`${import.meta.env.BASE_URL}data/images/${encodeURIComponent(exercise.id)}-${frame?'peak':'start'}.webp`}
  alt={missing[i]?'Placeholder illustration':exercise.name+' pose'} aria-hidden={peak!==frame}
  onError={()=>setMissing(v=>{const next=[...v];next[i]=true;return next})}/>) }<span className="pose-badge">{peak?'PEAK':'START'}</span></div>
- <div className="row"><small>{missing.some(Boolean)?'Illustration placeholder · use written cues':peak?'Peak position':'Start position'}</small>
- <button className="quiet" onClick={()=>setPlay(!play)}>{play?'Pause':'Play'}</button></div></>
+ <div className="row pose-controls"><small>{missing.some(Boolean)?'Illustration placeholder · use written cues':peak?'Peak position':'Start position'}</small>
+ <div className="dude-controls"><div role="group" aria-label="Animation speed">{([1,.5] as const).map(value=><button type="button" key={value} className={`dude-speed${speed===value?' active':''}`} onClick={()=>setSpeed(value)} aria-pressed={speed===value}>{value}x</button>)}</div><button className="quiet" onClick={()=>setPlay(!play)} aria-pressed={play}>{play?'Pause':'Play'}</button></div></div></>
 }
 const lines=(text:string|string[])=>Array.isArray(text)?text:[text]
 interface PlayerProps {draft:Draft;catalog:Exercise[];history:Session[];voiceCue:boolean;onVoiceCueChange:(enabled:boolean)=>void;change:(d:Draft)=>void;finish:()=>void;discard:()=>void}

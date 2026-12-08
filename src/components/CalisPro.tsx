@@ -80,7 +80,7 @@ function CalisProTrain({state,sessions,onState,onStart}:{state:CalisProState;ses
  const goal=state.weeklyTargetDays,schedule=buildCalisProWeeklySchedule(goal),slots=daySlots[goal],today=currentWeekday(),slotIndex=slots.findIndex(day=>day>=today),picked=slotIndex>=0?slotIndex:0,recommendedTracks=schedule[picked]?.tracks??['push'],scheduleDay=slots[picked]??0,tasks=createTasks(state,recommendedTracks)
  const burnerMove=calisproMovesById.get('standard-push-up')!
  const plankPose={prop:'none' as const,head:[73,34] as const,shoulder:[61,39] as const,elbow:[50,48] as const,hand:[36,49] as const,hip:[44,43] as const,knee:[29,48] as const,foot:[15,49] as const}
- const burnerPose={...burnerMove,name:'Plank',primaryMuscles:['core'],secondaryMuscles:['shoulders','glutes'],poseA:plankPose,poseB:plankPose}
+ const burnerPose={...burnerMove,name:'Plank',primaryMuscles:['core'],secondaryMuscles:['shoulders','glutes'],poseA:plankPose,poseB:plankPose,imageStart:'data/images/plank-start.webp',imagePeak:'data/images/plank-peak.webp'}
  const burner:WorkoutTask[]=[{id:'quick-plank',name:'Plank',movement:burnerPose,sets:1,holdTarget:60,readiness:false},{id:'standard-push-up',name:'Push-Ups',movement:burnerMove,sets:1,repsTarget:10,readiness:false}]
  const summaryView=calisproWeeklySummary(sessions,goal)
  return <>
