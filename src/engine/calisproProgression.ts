@@ -41,6 +41,17 @@ export function substituteCalisProMovement(moveOrId:CalisProMovement|CalisProMov
 }
 
 export type LevelReadiness='repeat'|'progress'|'regress'
+export interface CalisProWorkoutTask { id:string; movement:CalisProMovement; sets:number; readiness:boolean }
+export interface CalisProWorkoutPosition { task:number; set:number }
+export interface CalisProSetTransition { sets:WorkingSet[]; phase:'rest'|'summary'; next:CalisProWorkoutPosition|null }
+export function completeCalisProSet(tasks:readonly CalisProWorkoutTask[],taskIndex:number,setIndex:number,sets:readonly WorkingSet[],logged:WorkingSet):CalisProSetTransition {
+  const task=tasks[taskIndex]
+  const updated=[...sets,logged]
+  if(!task)return {sets:updated,phase:'summary',next:null}
+  const next=setIndex+1<task.sets?{task:taskIndex,set:setIndex+1}:taskIndex+1<tasks.length?{task:taskIndex+1,set:0}:null
+  return {sets:updated,phase:next?'rest':'summary',next}
+}
+export function resumeCalisProAfterRest(next:CalisProWorkoutPosition|null):CalisProWorkoutPosition|null {return next?{task:next.task,set:next.set}:null}
 export function levelReadiness(move:CalisProMovement,results:readonly WorkingSet[]):LevelReadiness {
   const sets=results.filter(set=>set.exerciseId===move.id)
   if(!sets.length)return 'repeat'
@@ -53,6 +64,19 @@ export function levelReadiness(move:CalisProMovement,results:readonly WorkingSet
   const failed=sets.filter(set=>value(set)<target*0.6||effort(set)>=10||set.effort==='max').length
   if(failed>=Math.max(1,Math.ceil(Math.min(sets.length,move.sets)/2)))return move.level===1?'repeat':'regress'
   return enough?'repeat':'repeat'
+}
+export interface CalisProWorkoutRecommendation { track:CalisProTrack; readiness:LevelReadiness }
+export function calisProWorkoutRecommendations(tasks:readonly CalisProWorkoutTask[],sets:readonly WorkingSet[]):CalisProWorkoutRecommendation[] {
+  const grouped=new Map<CalisProTrack,LevelReadiness[]>()
+  for(const task of tasks){if(!task.readiness)continue;const result=levelReadiness(task.movement,sets);grouped.set(task.movement.track,[...(grouped.get(task.movement.track)??[]),result])}
+  return [...grouped].map(([track,results])=>({track,readiness:results.includes('regress')?'regress':results.length&&results.every(result=>result==='progress')?'progress':'repeat'}))
+}
+export function applyCalisProWorkoutProgression(state:CalisProState,tasks:readonly CalisProWorkoutTask[],sets:readonly WorkingSet[],manualOverrides:Partial<Record<CalisProTrack,CalisProLevel>>={}):{state:CalisProState;recommendations:CalisProWorkoutRecommendation[]} {
+  const recommendations=calisProWorkoutRecommendations(tasks,sets)
+  let next=state
+  for(const recommendation of recommendations)next=applyReadiness(next,recommendation.track,recommendation.readiness)
+  for(const track of tracks){const level=manualOverrides[track];if(level)next=applyManualLevelOverride(next,track,level)}
+  return {state:next,recommendations}
 }
 export function applyManualLevelOverride(state:CalisProState,track:CalisProTrack,level:CalisProLevel):CalisProState {
   const max=(n:number):CalisProLevel=>Math.max(n,level) as CalisProLevel

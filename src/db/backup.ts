@@ -21,12 +21,15 @@ const workingSet=(v:unknown)=>object(v)&&str(v.exerciseId)&&str(v.name)&&num(v.w
  (v.holdSeconds===undefined||num(v.holdSeconds,1))&&(v.effort===undefined||['easy','moderate','hard','max'].includes(String(v.effort)))&&(v.assistance===undefined||typeof v.assistance==='string')
 const calisproSession=(v:unknown):v is CalisProSession=>object(v)&&str(v.id)&&date(v.completedAt)&&calisproTracks.includes(v.track as CalisProTrack)&&level(v.level)&&Array.isArray(v.sets)&&v.sets.every(workingSet)
 export function normalizeBackupProfile(profile:Partial<Profile>):Profile { return withProfileDefaults(profile) }
-export async function exportBackup(){
+export async function createBackupSnapshot(){
  const tables=[db.profiles,db.sessions,db.measurements,db.customWorkouts,db.calisproStates,db.calisproSessions] as const
- const data=await db.transaction('r',tables,async()=>({
+ return db.transaction('r',tables,async()=>({
   version:2,profile:await db.profiles.get('profile')??null,sessions:await db.sessions.toArray(),measurements:await db.measurements.toArray(),customWorkouts:await db.customWorkouts.toArray(),
   calisproStates:await db.calisproStates.toArray(),calisproSessions:await db.calisproSessions.toArray()
  }))
+}
+export async function exportBackup(){
+ const data=await createBackupSnapshot()
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
  const a=document.createElement('a');a.href=url;a.download='setline-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }

@@ -2,9 +2,10 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it } from 'vitest'
 import { db, defaultCalisProState, defaultProfile, type CalisProSession, type WorkingSet } from '../../db/schema'
-import { importBackup } from '../../db/backup'
+import { buildCoachPrompt } from '../../components/Coach'
+import { createBackupSnapshot, importBackup } from '../../db/backup'
 import { calisproCatalog, calisproMovesById } from '../calisproCatalog'
-import { applyManualLevelOverride, buildCalisProWeeklySchedule, calisproEquipmentFits, calisproStreakWeeks, calisproWeeklySummary, filterCalisProByEquipment, levelReadiness, substituteCalisProMovement } from '../calisproProgression'
+import { applyCalisProWorkoutProgression, applyManualLevelOverride, buildCalisProWeeklySchedule, calisproEquipmentFits, calisproStreakWeeks, calisproWeeklySummary, completeCalisProSet, filterCalisProByEquipment, levelReadiness, resumeCalisProAfterRest, substituteCalisProMovement, type CalisProWorkoutTask } from '../calisproProgression'
 
 const setFor=(id:string,patch:Partial<WorkingSet>={}):WorkingSet=>({exerciseId:id,name:id,weight:0,reps:8,rpe:7,repMax:8,bodyweight:true,...patch})
 const session=(id:string,completedAt:string,track:CalisProSession['track']='push'):CalisProSession=>({id,completedAt,track,level:1,sets:[setFor('wall-push-up')]})
@@ -105,6 +106,19 @@ describe('CalisPro calendar and backup storage',()=>{
     expect((await db.calisproSessions.toArray()).map(item=>item.id).sort()).toEqual(['cal-session-a','cal-session-b'])
     expect((await db.profiles.get('profile'))?.appMode).toBe('calispro')
   })
+  it('round-trips v2 CalisPro sessions and their set details through a backup',async()=>{
+    await db.open()
+    const profile={...defaultProfile,appMode:'calispro' as const}
+    const workout:CalisProSession={id:'cal-hold-roundtrip',completedAt:new Date(2026,11,8).toISOString(),track:'pull',level:2,sets:[setFor('dead-hang',{name:'Dead Hang',reps:1,repMax:1,holdSeconds:37,effort:'hard',assistance:'light band'})]}
+    await db.profiles.put(profile);await db.calisproStates.put({...defaultCalisProState,activeTrack:'pull',selectedLevels:{...defaultCalisProState.selectedLevels,pull:2},unlockedLevels:{...defaultCalisProState.unlockedLevels,pull:2}});await db.calisproSessions.put(workout)
+    const snapshot=await createBackupSnapshot()
+    expect(snapshot.version).toBe(2)
+    await db.delete();await db.open()
+    await importBackup(fakeFile(snapshot))
+    expect(await db.profiles.get('profile')).toMatchObject({appMode:'calispro'})
+    expect(await db.calisproStates.get('calispro')).toMatchObject({activeTrack:'pull',selectedLevels:{...defaultCalisProState.selectedLevels,pull:2}})
+    expect(await db.calisproSessions.get(workout.id)).toEqual(workout)
+  })
   it('migrates an existing version-2 Setline database without losing records',async()=>{
     const oldDb=new Dexie('setline')
     oldDb.version(1).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id'})
@@ -123,5 +137,54 @@ describe('CalisPro calendar and backup storage',()=>{
     expect(await db.measurements.get('old-measurement')).toEqual(legacyMeasurement)
     expect(await db.customWorkouts.get('old-routine')).toEqual(legacyWorkout)
     expect(await db.calisproStates.get('calispro')).toMatchObject({equipment:['wall','floor'],handsFree:false,sound:true,voiceCue:true})
+  })
+  it('upgrades a version-3 CalisPro state with v4 defaults while preserving progress',async()=>{
+    const oldDb=new Dexie('setline')
+    oldDb.version(1).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id'})
+    oldDb.version(2).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id',customWorkouts:'id, updatedAt'})
+    oldDb.version(3).stores({profiles:'id',sessions:'id, completedAt',measurements:'id, at',drafts:'id',customWorkouts:'id, updatedAt',calisproStates:'id',calisproSessions:'id, completedAt, track'})
+    await oldDb.open()
+    const prior={id:'calispro',activeTrack:'squat',selectedLevels:{push:2,pull:1,squat:3},unlockedLevels:{push:2,pull:1,squat:4},weeklyTargetDays:5}
+    await oldDb.table('calisproStates').put(prior);oldDb.close()
+    await db.open()
+    expect(await db.calisproStates.get('calispro')).toMatchObject({...prior,equipment:['wall','floor'],handsFree:false,sound:true,voiceCue:true})
+  })
+})
+
+describe('CalisPro player transitions',()=>{
+  it('logs each set, resumes at the next set or movement, then reaches summary',()=>{
+    const first=calisproMovesById.get('wall-push-up')!,second=calisproMovesById.get('chair-squat')!
+    const tasks:CalisProWorkoutTask[]=[{id:first.id,movement:first,sets:2,readiness:true},{id:second.id,movement:second,sets:1,readiness:true}]
+    const logged=setFor(first.id,{name:first.name,reps:first.reps![1],repMax:first.reps![1],effort:'moderate'})
+    const firstTransition=completeCalisProSet(tasks,0,0,[],logged)
+    expect(firstTransition).toMatchObject({phase:'rest',next:{task:0,set:1},sets:[logged]})
+    expect(resumeCalisProAfterRest(firstTransition.next)).toEqual({task:0,set:1})
+    const secondTransition=completeCalisProSet(tasks,0,1,firstTransition.sets,logged)
+    expect(secondTransition).toMatchObject({phase:'rest',next:{task:1,set:0}})
+    const finalTransition=completeCalisProSet(tasks,1,0,secondTransition.sets,setFor(second.id,{name:second.name}))
+    expect(finalTransition).toMatchObject({phase:'summary',next:null})
+    expect(finalTransition.sets).toHaveLength(3)
+  })
+  it('applies the readiness recommendation after all target sets are logged',()=>{
+    const movement=calisproMovesById.get('wall-push-up')!
+    const tasks:CalisProWorkoutTask[]=[{id:movement.id,movement,sets:movement.sets,readiness:true}]
+    const sets=Array.from({length:movement.sets},()=>setFor(movement.id,{name:movement.name,reps:movement.reps![1],repMax:movement.reps![1],rpe:7,effort:'moderate'}))
+    const result=applyCalisProWorkoutProgression(defaultCalisProState,tasks,sets)
+    expect(result.recommendations).toEqual([{track:'push',readiness:'progress'}])
+    expect(result.state.selectedLevels.push).toBe(2)
+  })
+})
+
+describe('CalisPro coach context',()=>{
+  it('includes active levels, gear, and recent workout history in the local prompt',()=>{
+    const recent=session('coach-session',new Date(2026,11,8).toISOString(),'pull')
+    recent.level=2;recent.sets=[setFor('dead-hang',{name:'Dead Hang',reps:1,holdSeconds:31,effort:'hard',assistance:'light band'})]
+    const state={...defaultCalisProState,activeTrack:'pull' as const,equipment:['pull-up bar','rings'],selectedLevels:{push:2 as const,pull:3 as const,squat:1 as const},unlockedLevels:{push:2 as const,pull:4 as const,squat:1 as const}}
+    const prompt=buildCoachPrompt({profile:{...defaultProfile,appMode:'calispro'},calisproState:state,calisproSessions:[recent]},'How should I train today?')
+    expect(prompt).toContain('Training track: pull')
+    expect(prompt).toContain('Push 2/5 selected')
+    expect(prompt).toContain('Pull 3/5 selected (4/5 unlocked)')
+    expect(prompt).toContain('CalisPro equipment: pull-up bar, rings')
+    expect(prompt).toContain('Dead Hang: 31s hold, effort hard, assistance light band')
   })
 })

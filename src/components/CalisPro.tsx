@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { db, defaultCalisProState, type CalisProLevel, type CalisProSession, type CalisProState, type CalisProTrack, type Profile, type WorkingSet } from '../db/schema'
 import { calisproCatalog, calisproMovesById, type CalisProMovement } from '../engine/calisproCatalog'
-import { applyManualLevelOverride, applyReadiness, buildCalisProWeeklySchedule, calisproEquipmentFits, calisproStreakWeeks, calisproWeeklySummary, filterCalisProByEquipment, levelReadiness, substituteCalisProMovement, type LevelReadiness } from '../engine/calisproProgression'
+import { applyCalisProWorkoutProgression, applyManualLevelOverride, buildCalisProWeeklySchedule, calisproEquipmentFits, calisproStreakWeeks, calisproWeeklySummary, calisProWorkoutRecommendations, completeCalisProSet, filterCalisProByEquipment, levelReadiness, resumeCalisProAfterRest, substituteCalisProMovement, type CalisProWorkoutTask } from '../engine/calisproProgression'
 import { speakCue } from '../engine/voice'
 import { importBackup, exportBackup } from '../db/backup'
 import { MuscleMap } from './MuscleMap'
@@ -9,7 +9,7 @@ import { YellowDudeSVG } from './YellowDudeSVG'
 
 type CalisTab='Train'|'Programs'|'Progress'|'Profile'
 interface Props { tab:CalisTab; profile:Profile; state:CalisProState; sessions:CalisProSession[]; onState:(state:CalisProState)=>void; onMode:(mode:'setline'|'calispro')=>void; onFinish:(session:CalisProSession,state:CalisProState)=>Promise<void>; onRefresh:()=>Promise<void>; fail:(error:unknown)=>void; notice:(message:string)=>void }
-interface WorkoutTask { id:string; name:string; movement:CalisProMovement; sets:number; repsTarget?:number; holdTarget?:number; readiness:boolean }
+interface WorkoutTask extends CalisProWorkoutTask { name:string; repsTarget?:number; holdTarget?:number }
 const equipmentOptions=[['pull-up bar','Pull-up bar'],['rings','Rings'],['bench','Bench'],['chair','Chair'],['wall','Wall'],['floor','Floor']] as const
 const weekDays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 const daySlots:Record<2|3|4|5|6,number[]>={2:[0,3],3:[0,2,4],4:[0,1,3,5],5:[0,1,3,4,5],6:[0,1,2,4,5,6]}
@@ -41,32 +41,27 @@ function CalisProPlayer({tasks,track,level,handsFree,sound,voiceCue,onClose,onFi
  useEffect(()=>{if(!holdRunning)return;timer.current=window.setInterval(()=>setHoldRemaining(value=>Math.max(0,value-1)),1000);return()=>{if(timer.current)window.clearInterval(timer.current)}},[holdRunning])
  useEffect(()=>{if(holdRunning&&holdRemaining>0&&holdRemaining<=3&&lastBeep.current!==holdRemaining){lastBeep.current=holdRemaining;if(sound)beep(600+holdRemaining*70)}},[holdRunning,holdRemaining,sound])
  useEffect(()=>{if(rest<=0||!next)return;const id=window.setInterval(()=>setRest(value=>Math.max(0,value-1)),1000);return()=>window.clearInterval(id)},[rest>0,next])
- useEffect(()=>{if(rest>0&&rest<=3&&rest!==lastBeep.current){lastBeep.current=rest;if(sound)beep(600+rest*70)}if(rest===0&&next){setTaskIndex(next.task);setSetIndex(next.set);setNext(null);if(voiceCue){const upcoming=tasks[next.task];speakCue(`Set ${next.set+1}. Next up: ${upcoming?.name??'exercise'}`)}}},[rest,next])
+ useEffect(()=>{if(rest>0&&rest<=3&&rest!==lastBeep.current){lastBeep.current=rest;if(sound)beep(600+rest*70)}if(rest===0&&next){const position=resumeCalisProAfterRest(next);if(position){setTaskIndex(position.task);setSetIndex(position.set);if(voiceCue){const upcoming=tasks[position.task];speakCue(`Set ${position.set+1}. Next up: ${upcoming?.name??'exercise'}`)}}setNext(null)}},[rest,next])
  const target=holdTarget??task?.repsTarget??10
  const logSet=()=>{
   if(!task)return
   const duration=holdTarget?Math.max(1,holdDone?holdDoneSeconds:holdTarget-holdRemaining>0?holdTarget-holdRemaining:holdTarget):undefined
   const actualReps=holdTarget?1:Math.max(1,Number(reps)||0)
   const row:WorkingSet={exerciseId:task.id,name:task.name,weight:0,reps:actualReps,repMax:holdTarget?1:target,rpe:effort==='easy'?6:effort==='moderate'?7:effort==='hard'?9:10,bodyweight:true,effort,...(assistance.trim()?{assistance:assistance.trim()}:{}),...(duration?{holdSeconds:duration}:{})}
-  const updated=[...sets,row];setSets(updated);setHoldRunning(false);setHoldDone(false);setHoldRemaining(holdTarget??0);setReps('');
+  const transition=completeCalisProSet(tasks,taskIndex,setIndex,sets,row);setSets(transition.sets);setHoldRunning(false);setHoldDone(false);setHoldRemaining(holdTarget??0);setReps('');
   if(voiceCue)speakCue(`Set ${setIndex+1} complete`)
-  const nextSet=setIndex+1<task.sets?{task:taskIndex,set:setIndex+1}:taskIndex+1<tasks.length?{task:taskIndex+1,set:0}:null
-  if(nextSet){setNext(nextSet);setRest(task.movement.restSeconds)}else setReady(false)
+  if(transition.next){setNext(transition.next);setRest(task.movement.restSeconds)}else setReady(false)
  }
  useEffect(()=>{if(holdRunning&&holdRemaining===0){finishHold();if(handsFree)window.setTimeout(()=>logSet(),0)}},[holdRunning,holdRemaining,handsFree])
  const finishWorkout=async()=>{
   if(saved)return
   const completedAt=new Date().toISOString(),session:CalisProSession={id:crypto.randomUUID(),completedAt,track,level,sets}
-  let nextState=state
-  const grouped=new Map<CalisProTrack,LevelReadiness[]>()
-  for(const item of tasks){if(!item.readiness)continue;const readiness=levelReadiness(item.movement,sets);grouped.set(item.movement.track,[...(grouped.get(item.movement.track)??[]),readiness])}
-  for(const [movementTrack,results] of grouped){const readiness=results.includes('regress')?'regress':results.length&&results.every(value=>value==='progress')?'progress':'repeat';nextState=applyReadiness(nextState,movementTrack,readiness)}
-  if(manualLevel!==null)nextState=applyManualLevelOverride(nextState,track,manualLevel)
+  const progression=applyCalisProWorkoutProgression(state,tasks,sets,manualLevel===null?{}:{[track]:manualLevel}),nextState=progression.state
   onState(nextState)
   try{await onFinish(session,nextState);setSaved(true);notice('CalisPro session saved. Review your level recommendation below.')}catch(error){notice(error instanceof Error?error.message:'Could not save workout.')}
  }
  if(!task)return <section className="card"><h2>No available movements</h2><p>Choose more equipment in Profile and try again.</p><button className="quiet" onClick={onClose}>Close</button></section>
- if(!ready){const readiness=tasks.filter(item=>item.readiness).map(item=>({task:item,result:levelReadiness(item.movement,sets.filter(row=>row.exerciseId===item.id))}));return <section className="card"><p className="eyebrow">Workout complete</p><h2>Good work</h2><p>{sets.length} sets · {sets.reduce((sum,row)=>sum+(row.holdSeconds??0),0)}s total holds</p>{readiness.map(({task:item,result})=><div className="record" key={item.id}><span>{item.name}</span><strong>{result==='progress'?'Level Up':result==='regress'?'Regress':'Repeat'}</strong></div>)}<div className="cal-override"><p>Manual level override · {track}</p>{([1,2,3,4,5] as const).map(value=><button key={value} className={manualLevel===value?'chosen':''} aria-pressed={manualLevel===value} onClick={()=>setManualLevel(value)}>L{value}</button>)}</div><div className="row"><button className="cal-secondary" onClick={()=>setManualLevel(null)}>Use recommendation</button><button className="cal-primary" onClick={()=>saved?onClose():void finishWorkout()}>{saved?'Done':'Save session'}</button></div></section>}
+ if(!ready){const readiness=calisProWorkoutRecommendations(tasks,sets);return <section className="card"><p className="eyebrow">Workout complete</p><h2>Good work</h2><p>{sets.length} sets · {sets.reduce((sum,row)=>sum+(row.holdSeconds??0),0)}s total holds</p>{readiness.map(({track:movementTrack,readiness:result})=><div className="record" key={movementTrack}><span>{movementTrack[0]!.toUpperCase()+movementTrack.slice(1)}</span><strong>{result==='progress'?'Level Up':result==='regress'?'Regress':'Repeat'}</strong></div>)}<div className="cal-override"><p>Manual level override · {track}</p>{([1,2,3,4,5] as const).map(value=><button key={value} className={manualLevel===value?'chosen':''} aria-pressed={manualLevel===value} onClick={()=>setManualLevel(value)}>L{value}</button>)}</div><div className="row"><button className="cal-secondary" onClick={()=>setManualLevel(null)}>Use recommendation</button><button className="cal-primary" onClick={()=>saved?onClose():void finishWorkout()}>{saved?'Done':'Save session'}</button></div></section>}
  return <section className="card cal-player"><div className="row"><div><p className="eyebrow">CalisPro · {track.toUpperCase()} · Level {level}</p><h2>{task.name}</h2></div><button className="quiet" onClick={()=>{if(window.confirm('Leave this workout? Unsaved sets will be discarded.'))onClose()}}>Discard</button></div>
   <div className="session-progress"><div className="row"><small>Movement {taskIndex+1} of {tasks.length} · Set {setIndex+1} of {task.sets}</small><small>{sets.length} logged</small></div><div className="cal-progress"><span style={{width:`${Math.min(100,(sets.length/(tasks.reduce((sum,item)=>sum+item.sets,0)))*100)}%`}}/></div></div>
   <YellowDudeSVG movement={task.movement}/><MuscleMap primaryMuscles={task.movement.primaryMuscles} secondaryMuscles={task.movement.secondaryMuscles}/>
