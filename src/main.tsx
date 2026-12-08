@@ -50,7 +50,7 @@ function App(){
  }
  async function loadCatalog(){
   try{
-   const response=await fetch('/data/exercises.json')
+   const response=await fetch(`${import.meta.env.BASE_URL}data/exercises.json`)
    if(!response.ok)throw Error('Exercise catalogue could not load.')
    const data:unknown=await response.json()
    if(!Array.isArray(data)||!data.length)throw Error('Exercise catalogue is empty or invalid.')

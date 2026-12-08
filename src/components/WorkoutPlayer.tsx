@@ -24,7 +24,7 @@ function Pose({exercise}:{exercise:Exercise}){
  const [play,setPlay]=useState(true),[peak,setPeak]=useState(false),[missing,setMissing]=useState<boolean[]>([])
  useEffect(()=>{if(!play)return;const timer=setInterval(()=>setPeak(v=>!v),1200);return()=>clearInterval(timer)},[play])
  return <><div className="frames">{[false,true].map((frame,i)=><img key={i} className={frame===peak?'visible':''}
- src={missing[i]?picture(frame):'/data/images/'+encodeURIComponent(exercise.id)+'-'+(frame?'peak':'start')+'.webp'}
+ src={missing[i]?picture(frame):`${import.meta.env.BASE_URL}data/images/${encodeURIComponent(exercise.id)}-${frame?'peak':'start'}.webp`}
  alt={missing[i]?'Placeholder illustration':exercise.name+' pose'} aria-hidden={peak!==frame}
  onError={()=>setMissing(v=>{const next=[...v];next[i]=true;return next})}/>) }<span className="pose-badge">{peak?'PEAK':'START'}</span></div>
  <div className="row"><small>{missing.some(Boolean)?'Illustration placeholder · use written cues':peak?'Peak position':'Start position'}</small>
